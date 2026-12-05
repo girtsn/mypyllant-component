@@ -1,3 +1,13 @@
+# v0.9.32 — Historical energy verification and reporting
+
+- Retain the strict 10 Wh / 1% daily comparison, but classify small discrepancies as `minor_difference`; actionable differences retain the `mismatch` state. Incomplete data remains actionable.
+- Report recorded and reported totals, net and absolute deviations, percentage differences, per-profile severity and daily coverage. Check exact hourly timestamps, including daylight-saving days.
+- Keep up to 60 comparison snapshots (one latest result per checked range) locally, and include overlapping daily details in the existing date-based JSON export. Existing historical results without detailed data cannot be reconstructed without a fresh comparison.
+- Allow one delayed retry of the scheduled monthly comparison after a transient unavailable API; do not retry quota or authentication failures automatically.
+- Historical verification is read-only. No synthetic hourly data, automatic repair of old cumulative statistics, changed polling intervals, or changed statistic IDs. Use the existing reconciliation service to recheck a completed month.
+
+Update via HACS and restart Home Assistant. Review automations that send email for the `mismatch` or `incomplete` state; `minor_difference` does not require urgent notification.
+
 # v0.9.31 — Local period JSON export
 
 - New administrator-only Vaillant Boiler Monitor sidebar: choose inclusive local dates, review available Recorder sources and download a single JSON file with preparation, initiation and error messages.

@@ -38,6 +38,7 @@ REPORT_COLUMNS = (
 PROFILE_ORDER = tuple(CONTROLLERLESS_ENERGY_NAMES)
 MAX_RANGE_DAYS = 31
 MAX_CSV_SIZE = 2_000_000
+MAX_SAVED_CHECKS = 60
 
 
 def parse_annual_report(content: str, year: int) -> dict[date, tuple[Decimal, ...]]:
@@ -93,15 +94,21 @@ def summarize_day(
         (row for row in hourly_rows if start_ts <= row["start"] < end_ts),
         key=lambda row: row["start"],
     )
-    result = {
+    expected_starts = {start_ts + hour * 3600 for hour in range(expected)}
+    actual_starts = {row["start"] for row in rows}
+    result: dict[str, Any] = {
         "date": day.isoformat(),
         "expected_hours": expected,
         "recorded_hours": len(rows),
         "difference_wh": None,
+        "reported_wh": float(reported_wh) if reported_wh is not None else None,
+        "recorded_wh": None,
+        "missing_hours": len(expected_starts - actual_starts),
+        "unexpected_hours": len(actual_starts - expected_starts),
     }
     if reported_wh is None:
         result["status"] = "report_missing"
-    elif len(rows) != expected:
+    elif len(rows) != expected or actual_starts != expected_starts:
         result["status"] = "hourly_missing"
     elif any(
         previous.get("sum") is None
@@ -126,9 +133,82 @@ def summarize_day(
         else:
             diff = Decimal(str(last["state"])) - reported_wh
             result["difference_wh"] = float(diff)
+            result["recorded_wh"] = float(last["state"])
             tolerance = max(Decimal("10"), reported_wh * Decimal("0.01"))
             result["status"] = "verified" if abs(diff) <= tolerance else "mismatch"
     return result
+
+
+def discrepancy_severity(
+    difference_wh: float, reported_wh: float, *, gas: bool, monthly: bool
+) -> str:
+    """Distinguish strict comparison from actionable energy deviations.
+
+    Both absolute and relative limits must be exceeded. A nonzero difference
+    against a zero report exceeds the relative threshold automatically.
+    """
+    if monthly:
+        warning, significant = (2000, 10000) if gas else (200, 1000)
+        warning_pct, significant_pct = 0.01, 0.03
+    else:
+        warning, significant = (500, 2000) if gas else (50, 200)
+        warning_pct, significant_pct = 0.02, 0.05
+    difference = abs(difference_wh)
+    if difference > significant and difference > reported_wh * significant_pct:
+        return "significant"
+    if difference > warning and difference > reported_wh * warning_pct:
+        return "warning"
+    return "none"
+
+
+def summarize_profiles(
+    details: dict[str, dict[str, dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    """Aggregate only comparable days; never silently treat missing as zero."""
+    totals: dict[str, dict[str, Any]] = {}
+    for profile in CONTROLLERLESS_ENERGY_NAMES.values():
+        records = [day[profile] for day in details.values()]
+        comparable = [row for row in records if row["difference_wh"] is not None]
+        recorded = sum(row["recorded_wh"] for row in comparable)
+        reported = sum(row["reported_wh"] for row in comparable)
+        difference = recorded - reported
+        absolute = sum(abs(row["difference_wh"]) for row in comparable)
+        severity = "none"
+        for row in comparable:
+            daily_severity = discrepancy_severity(
+                row["difference_wh"],
+                row["reported_wh"],
+                gas=profile.startswith("Gas"),
+                monthly=False,
+            )
+            if daily_severity == "significant" or (
+                daily_severity == "warning" and severity == "none"
+            ):
+                severity = daily_severity
+        aggregate = discrepancy_severity(
+            difference, reported, gas=profile.startswith("Gas"), monthly=True
+        )
+        if aggregate == "significant" or (
+            aggregate == "warning" and severity == "none"
+        ):
+            severity = aggregate
+        totals[profile] = {
+            "compared_days": len(comparable),
+            "total_days": len(records),
+            "recorded_kwh": round(recorded / 1000, 3) if comparable else None,
+            "reported_kwh": round(reported / 1000, 3) if comparable else None,
+            "net_difference_kwh": (
+                round(difference / 1000, 3) if comparable else None
+            ),
+            "absolute_difference_kwh": (
+                round(absolute / 1000, 3) if comparable else None
+            ),
+            "difference_percent": (
+                round(difference / reported * 100, 3) if reported else None
+            ),
+            "severity": severity,
+        }
+    return totals
 
 
 class HistoricalReconciliation:
@@ -147,6 +227,9 @@ class HistoricalReconciliation:
         self.report_fetches: dict[str, str] = {}
         self.last_checked_month: str | None = None
         self.result: dict = {"status": "not_checked"}
+        self.checks: dict[str, dict] = {}
+        self.monthly_retry: str | None = None
+        self.monthly_error: str | None = None
         self._lock = asyncio.Lock()
         self._unsub: CALLBACK_TYPE | None = None
         self._listeners: set = set()
@@ -158,6 +241,9 @@ class HistoricalReconciliation:
         self.report_fetches = saved.get("fetched", {})
         self.last_checked_month = saved.get("last_checked_month")
         self.result = saved.get("result", {"status": "not_checked"})
+        self.checks = saved.get("checks", {})
+        self.monthly_retry = saved.get("monthly_retry")
+        self.monthly_error = saved.get("monthly_error")
         self._unsub = async_track_time_change(
             self.hass, self._daily_callback, hour=3, minute=17, second=0
         )
@@ -201,6 +287,9 @@ class HistoricalReconciliation:
                 "fetched": self.report_fetches,
                 "last_checked_month": self.last_checked_month,
                 "result": self.result,
+                "checks": self.checks,
+                "monthly_retry": self.monthly_retry,
+                "monthly_error": self.monthly_error,
             }
         )
 
@@ -283,9 +372,11 @@ class HistoricalReconciliation:
             total_missing_hours = 0
             largest_diff_wh = 0.0
             date_results: dict[str, dict[str, str]] = {}
+            daily_details: dict[str, dict[str, dict[str, Any]]] = {}
             for offset in range((end - start).days + 1):
                 day = start + timedelta(days=offset)
                 statuses: dict[str, str] = {}
+                details: dict[str, dict[str, Any]] = {}
                 for index, profile in enumerate(PROFILE_ORDER):
                     source = daily.get(day)
                     compared = summarize_day(
@@ -294,16 +385,14 @@ class HistoricalReconciliation:
                         source[index] if source is not None else None,
                         self.zone,
                     )
-                    statuses[CONTROLLERLESS_ENERGY_NAMES[profile]] = compared["status"]
+                    label = CONTROLLERLESS_ENERGY_NAMES[profile]
+                    statuses[label] = compared["status"]
+                    details[label] = compared
                     if compared["status"] == "mismatch":
                         mismatched.add(day.isoformat())
                     elif compared["status"] != "verified":
                         incomplete.add(day.isoformat())
-                    if compared["status"] == "hourly_missing":
-                        total_missing_hours += max(
-                            0,
-                            compared["expected_hours"] - compared["recorded_hours"],
-                        )
+                    total_missing_hours += compared["missing_hours"]
                     if compared["difference_wh"] is not None:
                         largest_diff_wh = max(
                             largest_diff_wh, abs(compared["difference_wh"])
@@ -311,12 +400,40 @@ class HistoricalReconciliation:
                 if all(value == "verified" for value in statuses.values()):
                     verified.add(day.isoformat())
                 date_results[day.isoformat()] = statuses
+                daily_details[day.isoformat()] = details
 
+            profile_totals = summarize_profiles(daily_details)
+            severities = {row["severity"] for row in profile_totals.values()}
+            severity = (
+                "significant"
+                if "significant" in severities or incomplete
+                else "warning"
+                if "warning" in severities
+                else "minor"
+                if mismatched
+                else "none"
+            )
             state = (
-                "mismatch" if mismatched else "incomplete" if incomplete else "verified"
+                "incomplete"
+                if incomplete
+                else "mismatch"
+                if severity in {"warning", "significant"}
+                else "minor_difference"
+                if mismatched
+                else "verified"
             )
             self.result = {
                 "status": state,
+                "severity": severity,
+                "strict_status": (
+                    "mismatch" if mismatched else "incomplete" if incomplete else "verified"
+                ),
+                "profile_totals": profile_totals,
+                "report_fetched_at": {
+                    str(year): self.report_fetches.get(str(year))
+                    for year in range(start.year, end.year + 1)
+                },
+                "daily_details": daily_details,
                 "checked_at": datetime.now(timezone.utc).isoformat(),
                 "start_date": start.isoformat(),
                 "end_date": end.isoformat(),
@@ -359,6 +476,11 @@ class HistoricalReconciliation:
                 "status": "error",
                 "reason": reason if reason in allowed else "report_invalid",
             }
+        if "daily_details" in self.result:
+            self.checks[f"{start.isoformat()}:{end.isoformat()}"] = self.result
+            if len(self.checks) > MAX_SAVED_CHECKS:
+                oldest = min(self.checks, key=lambda key: self.checks[key]["checked_at"])
+                del self.checks[oldest]
         await self._save()
         self._notify()
         return self.result
@@ -370,7 +492,17 @@ class HistoricalReconciliation:
         period = now.strftime("%Y-%m")
         async with self._lock:
             if self.last_checked_month == period:
-                return
+                # A transient failure gets one retry, no earlier than day 7.
+                # Auth/permission/quota failures require manual intervention.
+                if (
+                    now.day < 7
+                    or self.monthly_retry == period
+                    or self.monthly_error != "api_unavailable"
+                ):
+                    return
+                self.monthly_retry = period
+            else:
+                self.monthly_error = None
             # Persist the attempt BEFORE making a cloud request so that
             # repeated HA restarts never hammer a rate-limited endpoint.
             self.last_checked_month = period
@@ -378,7 +510,9 @@ class HistoricalReconciliation:
             first_this_month = date(now.year, now.month, 1)
             end = first_this_month - timedelta(days=1)
             start = date(end.year, end.month, 1)
-            await self._run(start, end, refresh_report=True)
+            result = await self._run(start, end, refresh_report=True)
+            self.monthly_error = result.get("reason")
+            await self._save()
 
 
 class HistoricalQualitySensor(SensorEntity):
@@ -409,7 +543,7 @@ class HistoricalQualitySensor(SensorEntity):
         return {
             key: value
             for key, value in self.diagnostics.result.items()
-            if key not in {"status", "statistics_modified"}
+            if key not in {"status", "statistics_modified", "daily_details"}
         }
 
     async def async_added_to_hass(self) -> None:

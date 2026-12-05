@@ -115,6 +115,7 @@ async def ws_export(
     entities: dict[str, Any] = {}
     current: dict[str, Any] = {}
     quality: list[dict[str, Any]] = []
+    quality_history: list[dict[str, Any]] = []
     measurements: list[str] = []
     totals: list[str] = []
     categorical: list[str] = []
@@ -132,6 +133,25 @@ async def ws_export(
         history = data.get("historical_diagnostics")
         if history is not None:
             quality.append(dict(history.result))
+            for check in history.checks.values():
+                if (
+                    check["start_date"] < end.date().isoformat()
+                    and check["end_date"] >= start.date().isoformat()
+                ):
+                    selected_days = {
+                        day: values
+                        for day, values in check["daily_details"].items()
+                        if start.date().isoformat() <= day < end.date().isoformat()
+                    }
+                    quality_history.append(
+                        {
+                            "checked_at": check["checked_at"],
+                            "check_start_date": check["start_date"],
+                            "check_end_date": check["end_date"],
+                            "report_fetched_at": check["report_fetched_at"],
+                            "daily_details": selected_days,
+                        }
+                    )
         for entry in er.async_entries_for_config_entry(registry, entry_id):
             entity_id = entry.entity_id
             if entry.disabled_by or not entity_id.startswith(
@@ -223,6 +243,7 @@ async def ws_export(
             "current_state": current,
             "categorical_ids": categorical if days <= 31 else [],
             "quality_latest_snapshot": quality,
+            "quality_history": quality_history,
             "coverage": {
                 "statistic_rows": {
                     entity: len(statistics.get(entity) or [])
@@ -233,7 +254,7 @@ async def ws_export(
             "limitations": [
                 "Existing Recorder statistics only; no cloud requests or backfill.",
                 "Vaillant gas energy is a cloud estimate, not a physical meter.",
-                "Quality reconciliation is the latest saved snapshot, not a new check.",
+                "Quality history contains saved comparisons only, not a new check.",
                 "Raw state history is limited to 31-day selections and Recorder retention.",
             ],
         },
