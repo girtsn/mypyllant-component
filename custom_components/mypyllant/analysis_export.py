@@ -192,7 +192,9 @@ async def ws_export(
                 context=Context(user_id=connection.user.id),
             )
             if result is not None:
-                statistics.update(result.get("statistics", {}))
+                rows = result.get("statistics", {})
+                if isinstance(rows, dict):
+                    statistics.update(rows)
         except Exception:
             errors.append("Recorder statistics unavailable for " + ", ".join(ids))
     connection.send_result(
