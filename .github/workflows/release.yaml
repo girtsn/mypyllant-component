@@ -43,6 +43,8 @@ jobs:
             git diff -- custom_components tests
             exit 1
           }
+      - name: Validate export frontend syntax
+        run: node --input-type=module --check < custom_components/mypyllant/www/analysis-panel.js
       - name: Run tests
         run: uv run pytest
 

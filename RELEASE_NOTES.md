@@ -1,3 +1,9 @@
+# v0.9.31 — Local period JSON export
+
+- New administrator-only Vaillant Boiler Monitor sidebar: choose inclusive local dates, review available Recorder sources and download a single JSON file with preparation, initiation and error messages.
+- Includes existing four external energy statistics, diagnostic sensor history, units, coverage and the latest separately labelled quality reconciliation. No cloud requests, statistics changes or polling changes. Existing export/report actions remain unchanged.
+- File names include the integration and selected period. Live HA verification required.
+
 # v0.9.30 — Recover rejected Vaillant OAuth sessions
 
 - Serialize OAuth refreshes across system, energy and VR 921 gateway diagnostics polling. Refresh-token rotation is now protected by one lock and token expiry is rechecked after acquiring it.

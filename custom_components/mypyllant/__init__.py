@@ -47,6 +47,11 @@ from .connectivity_diagnostics import (
     create_cloud_diagnostic_sensors,
 )
 from .history_diagnostics import HistoricalReconciliation, create_history_sensors
+from .analysis_export import (
+    async_setup_export,
+    async_register_export_panel,
+    async_remove_export_panel,
+)
 from .gateway_diagnostics import (
     GatewayDiagnosticsCoordinator,
     create_gateway_binary_sensors,
@@ -94,6 +99,11 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry):
         """
 
     _LOGGER.debug("Migration to version %s successful", config_entry.version)
+    return True
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    await async_setup_export(hass)
     return True
 
 
@@ -295,6 +305,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ),
         supports_response=SupportsResponse.ONLY,
     )
+    await async_register_export_panel(hass)
     return True
 
 
@@ -320,5 +331,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "daily_data_coordinator"
         ].api.aiohttp_session.close()
         hass.data[DOMAIN].pop(entry.entry_id)
+        if not hass.data[DOMAIN]:
+            async_remove_export_panel(hass)
 
     return unload_ok

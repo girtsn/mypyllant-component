@@ -18,5 +18,10 @@
   "requirements": [
     "myPyllant==0.9.18"
   ],
-  "version": "v0.9.30"
+  "version": "v0.9.31",
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom"
+  ]
 }
