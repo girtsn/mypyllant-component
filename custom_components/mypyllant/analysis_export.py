@@ -19,7 +19,14 @@ VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["ver
 ASSET = f"/{DOMAIN}/assets/{VERSION}/analysis-panel.js"
 
 
+def _frontend_ready(hass: HomeAssistant) -> bool:
+    """The optional UI must never prevent headless monitoring from starting."""
+    return {"frontend", "http", "websocket_api"} <= hass.config.components
+
+
 async def async_setup_export(hass: HomeAssistant) -> None:
+    if not _frontend_ready(hass):
+        return
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(
@@ -33,7 +40,7 @@ async def async_setup_export(hass: HomeAssistant) -> None:
 
 
 async def async_register_export_panel(hass: HomeAssistant) -> None:
-    if not frontend.async_panel_exists(hass, PANEL):
+    if _frontend_ready(hass) and not frontend.async_panel_exists(hass, PANEL):
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL,
@@ -47,7 +54,7 @@ async def async_register_export_panel(hass: HomeAssistant) -> None:
 
 
 def async_remove_export_panel(hass: HomeAssistant) -> None:
-    if frontend.async_panel_exists(hass, PANEL):
+    if _frontend_ready(hass) and frontend.async_panel_exists(hass, PANEL):
         frontend.async_remove_panel(hass, PANEL)
 
 

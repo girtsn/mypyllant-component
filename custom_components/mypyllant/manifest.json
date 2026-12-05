@@ -2,7 +2,10 @@
   "domain": "mypyllant",
   "name": "Vaillant Boiler Monitor",
   "after_dependencies": [
-    "recorder"
+    "frontend",
+    "http",
+    "recorder",
+    "websocket_api"
   ],
   "codeowners": [
     "@girtsn"
@@ -18,10 +21,5 @@
   "requirements": [
     "myPyllant==0.9.18"
   ],
-  "version": "v0.9.31",
-  "dependencies": [
-    "frontend",
-    "http",
-    "panel_custom"
-  ]
+  "version": "v0.9.31"
 }
