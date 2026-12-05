@@ -89,10 +89,7 @@ def test_bounded_offsetting_differences_are_informational():
     assert result["series"][0]["rolling_2day_kwh"] is None
     assert result["series"][1]["rolling_2day_kwh"] == 0
     details = {
-        row["date"]: {
-            profile: row
-            for profile in CONTROLLERLESS_ENERGY_NAMES.values()
-        }
+        row["date"]: {profile: row for profile in CONTROLLERLESS_ENERGY_NAMES.values()}
         for row in rows
     }
     assert summarize_profiles(details)["Gas Hot Water"]["severity"] == "none"
@@ -108,15 +105,19 @@ def test_persistent_drift_even_if_daily_values_are_small():
 
 
 def test_large_discrepancies_and_incomplete_periods_not_downgraded():
-    assert timing_diagnostics(
-        _timing_rows([-2500, 2500, 0, 0, 0, 0, 0]), gas=True
-    )["classification"] != "timing_difference"
+    assert (
+        timing_diagnostics(_timing_rows([-2500, 2500, 0, 0, 0, 0, 0]), gas=True)[
+            "classification"
+        ]
+        != "timing_difference"
+    )
     result = timing_diagnostics(
         _timing_rows([-550, 550, 0, None, 0, 0, 0, 0]), gas=True
     )
     assert result["classification"] == "incomplete"
     assert result["series"][-1]["rolling_7day_kwh"] is None
     assert result["series"][-1]["cumulative_kwh"] is None
-    assert timing_diagnostics(
-        _timing_rows([-550, 550]), gas=True
-    )["classification"] != "timing_difference"
+    assert (
+        timing_diagnostics(_timing_rows([-550, 550]), gas=True)["classification"]
+        != "timing_difference"
+    )

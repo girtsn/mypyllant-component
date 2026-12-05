@@ -719,7 +719,8 @@ class HistoricalQualitySensor(SensorEntity):
         return {
             key: value
             for key, value in self.diagnostics.result.items()
-            if key not in {"status", "statistics_modified", "daily_details", "timing_series"}
+            if key
+            not in {"status", "statistics_modified", "daily_details", "timing_series"}
         }
 
     async def async_added_to_hass(self) -> None:
