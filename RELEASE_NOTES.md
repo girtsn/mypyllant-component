@@ -1,3 +1,11 @@
+# v0.9.33 — Recognize bounded timing differences
+
+- Preserve strict daily mismatch counts while distinguishing bounded, offsetting discrepancies from persistent energy differences. A timing classification is a diagnostic hypothesis, not proof of midnight allocation.
+- Show cumulative and rolling two- and seven-day differences, net-to-absolute ratio, lag-one and cross-profile correlations in saved verification results and JSON export.
+- Only classify complete periods of at least seven consecutive days with at least two strict mismatch days, both signs, at most 10% residual relative to absolute differences, and bounded cumulative and rolling deviations. Significant daily deviations, persistent weekly discrepancies and missing records remain actionable.
+- Absolute guards: 1 kWh gas / 0.1 kWh electricity for cumulative and rolling discrepancies, half those limits for the closing residual. No new cloud calls or historical statistic writes.
+- After upgrading, rerun the previous month's verification to populate the new fields. Review email automation so `timing_difference` and `minor_difference` are informational.
+
 # v0.9.32 — Historical energy verification and reporting
 
 - Retain the strict 10 Wh / 1% daily comparison, but classify small discrepancies as `minor_difference`; actionable differences retain the `mismatch` state. Incomplete data remains actionable.

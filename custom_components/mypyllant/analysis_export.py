@@ -150,6 +150,20 @@ async def ws_export(
                             "check_end_date": check["end_date"],
                             "report_fetched_at": check["report_fetched_at"],
                             "daily_details": selected_days,
+                            "check_profile_totals": check.get("profile_totals", {}),
+                            "check_profile_correlations": check.get(
+                                "profile_correlations", {}
+                            ),
+                            "timing_series": {
+                                profile: [
+                                    point
+                                    for point in points
+                                    if point["date"] in selected_days
+                                ]
+                                for profile, points in check.get(
+                                    "timing_series", {}
+                                ).items()
+                            },
                         }
                     )
         for entry in er.async_entries_for_config_entry(registry, entry_id):

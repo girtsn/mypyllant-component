@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from io import StringIO
 import logging
+import math
 from zoneinfo import ZoneInfo
 from typing import Any
 
@@ -161,13 +162,139 @@ def discrepancy_severity(
     return "none"
 
 
+def correlation(left: list[float], right: list[float]) -> float | None:
+    """Pearson correlation, diagnostic only; avoid constant or tiny samples."""
+    if len(left) != len(right) or len(left) < 3:
+        return None
+    left_mean = sum(left) / len(left)
+    right_mean = sum(right) / len(right)
+    x = [value - left_mean for value in left]
+    y = [value - right_mean for value in right]
+    denominator = math.sqrt(sum(v * v for v in x) * sum(v * v for v in y))
+    if not denominator:
+        return None
+    return round(max(-1.0, min(1.0, sum(a * b for a, b in zip(x, y)) / denominator)), 3)
+
+
+def timing_diagnostics(records: list[dict[str, Any]], *, gas: bool) -> dict[str, Any]:
+    """Look for bounded, offsetting differences; never infer missing hours."""
+    complete = all(row["difference_wh"] is not None for row in records)
+    values: list[float] = []
+    cumulative = 0.0
+    peak = 0.0
+    max_rolling: dict[int, float] = {2: 0.0, 7: 0.0}
+    rolling_counts: dict[int, int] = {2: 0, 7: 0}
+    series: list[dict[str, Any]] = []
+    segment: list[float] = []
+    previous_day: date | None = None
+    previous_missing = False
+    for row in records:
+        day = date.fromisoformat(row["date"])
+        if previous_day is not None and day != previous_day + timedelta(days=1):
+            complete = False
+            segment = []
+        previous_day = day
+        value = row["difference_wh"]
+        if value is None:
+            segment = []
+            previous_missing = True
+            series.append(
+                {
+                    "date": row["date"],
+                    "cumulative_kwh": None,
+                    "rolling_2day_kwh": None,
+                    "rolling_7day_kwh": None,
+                }
+            )
+            continue
+        values.append(value)
+        cumulative += value
+        peak = max(peak, abs(cumulative))
+        segment.append(value)
+        point: dict[str, Any] = {
+            "date": row["date"],
+            "cumulative_kwh": round(cumulative / 1000, 6)
+            if complete and not previous_missing
+            else None,
+        }
+        for width in (2, 7):
+            rolling = sum(segment[-width:]) if len(segment) >= width else None
+            if rolling is not None:
+                max_rolling[width] = max(max_rolling[width], abs(rolling))
+                rolling_counts[width] += 1
+            point[f"rolling_{width}day_kwh"] = (
+                round(rolling / 1000, 6) if rolling is not None else None
+            )
+        series.append(point)
+    absolute = sum(abs(value) for value in values)
+    residual = abs(sum(values))
+    ratio = residual / absolute if absolute else None
+    # Use conservative absolute guards as well as a cancellation ratio.
+    # A large temporary error or persistent drift cannot be dismissed simply
+    # because the monthly total eventually balances.
+    bound = 1000 if gas else 100
+    mismatch_days = sum(row.get("status") == "mismatch" for row in records)
+    daily_significant = any(
+        discrepancy_severity(
+            row["difference_wh"], row["reported_wh"], gas=gas, monthly=False
+        )
+        == "significant"
+        for row in records
+        if row["difference_wh"] is not None
+    )
+    timing = (
+        complete
+        and len(records) >= 7
+        and mismatch_days >= 2
+        and any(value > 0 for value in values)
+        and any(value < 0 for value in values)
+        and ratio is not None
+        and ratio <= 0.1
+        and residual <= bound / 2
+        and peak <= bound
+        and max_rolling[2] <= bound
+        and max_rolling[7] <= bound
+        and not daily_significant
+    )
+    persistent = (
+        rolling_counts[7] > 0
+        and max_rolling[7] > bound
+        or complete
+        and len(records) >= 7
+        and residual > bound
+    )
+    return {
+        "classification": (
+            "incomplete"
+            if not complete
+            else "persistent_difference"
+            if persistent
+            else "timing_difference"
+            if timing
+            else "unclassified"
+        ),
+        "net_to_absolute_ratio": round(ratio, 6) if ratio is not None else None,
+        "max_cumulative_kwh": round(peak / 1000, 6) if complete else None,
+        "max_rolling_2day_kwh": (
+            round(max_rolling[2] / 1000, 6) if rolling_counts[2] else None
+        ),
+        "max_rolling_7day_kwh": (
+            round(max_rolling[7] / 1000, 6) if rolling_counts[7] else None
+        ),
+        "lag_one_correlation": correlation(values[:-1], values[1:])
+        if complete
+        else None,
+        "series": series,
+    }
+
+
 def summarize_profiles(
     details: dict[str, dict[str, dict[str, Any]]],
 ) -> dict[str, dict[str, Any]]:
     """Aggregate only comparable days; never silently treat missing as zero."""
     totals: dict[str, dict[str, Any]] = {}
     for profile in CONTROLLERLESS_ENERGY_NAMES.values():
-        records = [day[profile] for day in details.values()]
+        records = [details[day][profile] for day in sorted(details)]
         comparable = [row for row in records if row["difference_wh"] is not None]
         recorded = sum(row["recorded_wh"] for row in comparable)
         reported = sum(row["reported_wh"] for row in comparable)
@@ -192,7 +319,17 @@ def summarize_profiles(
             aggregate == "warning" and severity == "none"
         ):
             severity = aggregate
+        timing = timing_diagnostics(records, gas=profile.startswith("Gas"))
+        if timing["classification"] == "persistent_difference" and severity == "none":
+            severity = "warning"
+        if (
+            timing["classification"] == "timing_difference"
+            and severity != "significant"
+            and aggregate == "none"
+        ):
+            severity = "none"
         totals[profile] = {
+            "timing": {key: value for key, value in timing.items() if key != "series"},
             "compared_days": len(comparable),
             "total_days": len(records),
             "recorded_kwh": round(recorded / 1000, 3) if comparable else None,
@@ -207,6 +344,26 @@ def summarize_profiles(
             "severity": severity,
         }
     return totals
+
+
+def compare_profile_correlations(
+    details: dict[str, dict[str, dict[str, Any]]],
+) -> dict[str, float | None]:
+    """Correlate paired daily residuals without treating missing values as zero."""
+    profiles = list(CONTROLLERLESS_ENERGY_NAMES.values())
+    correlations: dict[str, float | None] = {}
+    for index, left in enumerate(profiles):
+        for right in profiles[index + 1 :]:
+            paired = [
+                (day[left]["difference_wh"], day[right]["difference_wh"])
+                for day in details.values()
+                if day[left]["difference_wh"] is not None
+                and day[right]["difference_wh"] is not None
+            ]
+            correlations[f"{left} / {right}"] = correlation(
+                [a for a, _ in paired], [b for _, b in paired]
+            )
+    return correlations
 
 
 class HistoricalReconciliation:
@@ -402,6 +559,17 @@ class HistoricalReconciliation:
 
             profile_totals = summarize_profiles(daily_details)
             severities = {row["severity"] for row in profile_totals.values()}
+            timing_found = any(
+                row["timing"]["classification"] == "timing_difference"
+                for row in profile_totals.values()
+            )
+            timing_series = {
+                profile: timing_diagnostics(
+                    [daily_details[day][profile] for day in sorted(daily_details)],
+                    gas=profile.startswith("Gas"),
+                )["series"]
+                for profile in CONTROLLERLESS_ENERGY_NAMES.values()
+            }
             severity = (
                 "significant"
                 if "significant" in severities or incomplete
@@ -416,6 +584,8 @@ class HistoricalReconciliation:
                 if incomplete
                 else "mismatch"
                 if severity in {"warning", "significant"}
+                else "timing_difference"
+                if timing_found
                 else "minor_difference"
                 if mismatched
                 else "verified"
@@ -431,6 +601,8 @@ class HistoricalReconciliation:
                     else "verified"
                 ),
                 "profile_totals": profile_totals,
+                "timing_series": timing_series,
+                "profile_correlations": compare_profile_correlations(daily_details),
                 "report_fetched_at": {
                     str(year): self.report_fetches.get(str(year))
                     for year in range(start.year, end.year + 1)
@@ -547,7 +719,7 @@ class HistoricalQualitySensor(SensorEntity):
         return {
             key: value
             for key, value in self.diagnostics.result.items()
-            if key not in {"status", "statistics_modified", "daily_details"}
+            if key not in {"status", "statistics_modified", "daily_details", "timing_series"}
         }
 
     async def async_added_to_hass(self) -> None:

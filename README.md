@@ -10,7 +10,16 @@ Read-only Home Assistant integration for a Vaillant ecoTEC boiler with a VR 921 
 
 The integration **does not** control heating, thermostats, domestic hot water, scheduling or the OpenTherm module. Use the Tado integration for those features. Unsupported Vaillant controller platforms and configuration options are not loaded for controllerless installations.
 
-## Historical energy verification (v0.9.32)
+## Historical energy verification (v0.9.33)
+
+Bounded, offsetting discrepancies may be classified as `timing_difference`
+when complete consecutive data, cumulative and rolling two- and seven-day
+checks, and the closing residual support that hypothesis. Significant
+daily or persistent discrepancies remain actionable. Correlations are
+diagnostic only; no extra cloud calls or historical writes are made.
+Recheck a completed period to populate the new diagnostic fields.
+
+### Previous verification improvements (v0.9.32)
 
 The monthly comparison is read-only. The strict 10 Wh / 1% daily
 comparison is preserved as `strict_status`, while the diagnostic sensor
