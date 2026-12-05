@@ -197,9 +197,7 @@ def summarize_profiles(
             "total_days": len(records),
             "recorded_kwh": round(recorded / 1000, 3) if comparable else None,
             "reported_kwh": round(reported / 1000, 3) if comparable else None,
-            "net_difference_kwh": (
-                round(difference / 1000, 3) if comparable else None
-            ),
+            "net_difference_kwh": (round(difference / 1000, 3) if comparable else None),
             "absolute_difference_kwh": (
                 round(absolute / 1000, 3) if comparable else None
             ),
@@ -426,7 +424,11 @@ class HistoricalReconciliation:
                 "status": state,
                 "severity": severity,
                 "strict_status": (
-                    "mismatch" if mismatched else "incomplete" if incomplete else "verified"
+                    "mismatch"
+                    if mismatched
+                    else "incomplete"
+                    if incomplete
+                    else "verified"
                 ),
                 "profile_totals": profile_totals,
                 "report_fetched_at": {
@@ -479,7 +481,9 @@ class HistoricalReconciliation:
         if "daily_details" in self.result:
             self.checks[f"{start.isoformat()}:{end.isoformat()}"] = self.result
             if len(self.checks) > MAX_SAVED_CHECKS:
-                oldest = min(self.checks, key=lambda key: self.checks[key]["checked_at"])
+                oldest = min(
+                    self.checks, key=lambda key: self.checks[key]["checked_at"]
+                )
                 del self.checks[oldest]
         await self._save()
         self._notify()

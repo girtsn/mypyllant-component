@@ -40,9 +40,7 @@ def test_exact_hour_coverage_and_dst():
 def test_alert_requires_absolute_and_relative_deviation():
     assert discrepancy_severity(602, 50000, gas=True, monthly=False) == "none"
     assert discrepancy_severity(602, 10000, gas=True, monthly=False) == "warning"
-    assert discrepancy_severity(2500, 10000, gas=True, monthly=False) == (
-        "significant"
-    )
+    assert discrepancy_severity(2500, 10000, gas=True, monthly=False) == ("significant")
     assert discrepancy_severity(51, 0, gas=False, monthly=False) == "warning"
 
 
