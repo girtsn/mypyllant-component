@@ -1,0 +1,43 @@
+name: Validate Vaillant fork
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: vaillant-fork-validation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: '3.14'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+      - run: uv sync --locked --all-extras --dev
+      - name: Validate formatting, types and project hooks
+        run: uv run prek --all-files --skip pytest
+      - run: node --input-type=module --check < custom_components/mypyllant/www/analysis-panel.js
+      - run: uv run pytest
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # Only repository administration metadata is deferred to hub issue #3.
+          # Licence/manifest/brand checks remain active.
+          ignore: topics issues

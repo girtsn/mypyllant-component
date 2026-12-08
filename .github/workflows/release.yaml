@@ -1,77 +1,91 @@
 name: Release Vaillant Boiler Monitor
-
 on:
   push:
-    branches:
-      - 'release/v*'
-
+    branches: ['release/v*']
 permissions:
-  contents: write
-
+  contents: read
+concurrency:
+  group: validated-integration-publication
+  cancel-in-progress: false
 jobs:
   validate:
-    name: Run integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      UV_PYTHON: "3.14"
+      UV_PYTHON: '3.14'
     steps:
       - uses: actions/checkout@v4
+      - name: Verify release-policy regressions
+        run: python3 -m unittest discover -s .github -p test_release_guard.py -v
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
       - name: Install uv
         uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
-      - name: Install dependencies
-        run: uv sync --locked --all-extras --dev
-      - name: Verify release version matches manifest
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          expected = os.environ['GITHUB_REF_NAME'].removeprefix('release/')
-          actual = json.loads(Path('custom_components/mypyllant/manifest.json').read_text())['version']
-          if actual != expected:
-              raise SystemExit(f'Release version mismatch: {actual} != {expected}')
-          print(f'Validated release {actual}')
-          PY
-      - name: Check formatting and lint
-        run: |
-          uv run prek --all-files --skip pytest || {
-            git status --short
-            git diff -- custom_components tests
-            exit 1
-          }
-      - name: Validate export frontend syntax
-        run: node --input-type=module --check < custom_components/mypyllant/www/analysis-panel.js
-      - name: Run tests
-        run: uv run pytest
-
+      - run: uv sync --locked --all-extras --dev
+      - name: Validate formatting, types and project hooks
+        run: uv run prek --all-files --skip pytest
+      - run: node --input-type=module --check < custom_components/mypyllant/www/analysis-panel.js
+      - run: uv run pytest
   release:
-    name: Publish stable HACS release
-    needs: validate
+    needs: [validate, hassfest, hacs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Qualify exact current default source and immutable version
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATED_SHA: ${{ github.sha }}
+        run: python3 .github/release_guard.py
+      - name: Build and verify HACS ZIP from exact qualified source
+        if: steps.guard.outputs.publish == 'true'
+        run: |
+          python3 - <<'PYCODE'
+          import json, zipfile
+          from pathlib import Path
+          source = Path('custom_components/mypyllant')
+          output = Path('mypyllant-component.zip')
+          files = sorted(p for p in source.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix not in ('.pyc', '.pyo', '.zip'))
+          with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+              for file in files:
+                  archive.write(file, file.relative_to(source).as_posix())
+          with zipfile.ZipFile(output) as archive:
+              assert set(archive.namelist()) == {p.relative_to(source).as_posix() for p in files}
+              assert archive.read('manifest.json') == (source/'manifest.json').read_bytes()
+              assert '__init__.py' in archive.namelist()
+              assert archive.testzip() is None
+          PYCODE
+      - name: Publish stable ZIP release and read back publication
+        if: steps.guard.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.guard.outputs.tag }}
+          VALIDATED_SHA: ${{ steps.guard.outputs.sha }}
+          RELEASE_NOTES: ${{ steps.guard.outputs.notes }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" "mypyllant-component.zip" --target "$VALIDATED_SHA" --title "mypyllant $RELEASE_TAG" --notes-file "$RELEASE_NOTES"
+          gh release view "$RELEASE_TAG" --json url,tagName,isDraft,isPrerelease,assets
+
+  hassfest:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Determine version
-        id: version
-        shell: bash
-        run: |
-          echo "tag=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
-      - name: Build HACS ZIP
-        uses: thedoctor0/zip-release@0.7.5
+      - uses: home-assistant/actions/hassfest@master
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
         with:
-          type: zip
-          directory: custom_components/mypyllant
-          filename: mypyllant-component.zip
-      - name: Publish stable release (creates version tag)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          body_path: RELEASE_NOTES.md
-          files: custom_components/mypyllant/mypyllant-component.zip
+          category: integration
+          # Only repository administration metadata is deferred to hub issue #3.
+          # Licence/manifest/brand checks remain active.
+          ignore: topics issues
