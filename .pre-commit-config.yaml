@@ -9,9 +9,9 @@ repos:
         hooks:
             -   id: ruff-check
                 args: [ --fix ]
-                files: ^(homeassistant|script|tests|custom_components)/.+\.py$
+                files: ^(homeassistant|scripts?|docker|tests|custom_components)/.+\.py$
             -   id: ruff-format
-                files: ^(homeassistant|script|tests|custom_components)/.+\.py$
+                files: ^(homeassistant|scripts?|docker|tests|custom_components)/.+\.py$
     -   repo: https://github.com/codespell-project/codespell
         rev: v2.4.2
         hooks:
@@ -40,7 +40,7 @@ repos:
                     - --show-traceback
                 language: system
                 pass_filenames: true
-                files: ^(tests|custom_components)/.+\.py$
+                files: ^(docker|tests|custom_components)/.+\.py$
             -   id: pytest
                 name: pytest
                 entry: uv run --no-sync pytest

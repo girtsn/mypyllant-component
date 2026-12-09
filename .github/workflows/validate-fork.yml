@@ -31,6 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
+  development-container:
+    name: Isolated development boot and restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot the pinned development image and verify persistent isolated state
+        run: bash scripts/test-development-container
   hacs:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Explicit file/project selection isolates cleanup from other Compose projects.
+dev_smoke_project="mypyllant-smoke-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$$"
+dev_smoke_response=$(mktemp)
+compose() {
+  docker compose -p "$dev_smoke_project" -f docker-compose.yml "$@"
+}
+cleanup() {
+  compose logs --no-color || true
+  compose down --volumes --remove-orphans
+  rm -f "$dev_smoke_response"
+}
+trap cleanup EXIT
+
+wait_for_onboarding() {
+  for ((attempt=0; attempt<90; attempt++)); do
+    if curl --fail --silent http://127.0.0.1:18123/api/onboarding > "$dev_smoke_response"; then
+      return
+    fi
+    sleep 2
+  done
+  echo "Development Home Assistant did not become ready."
+  return 1
+}
+
+compose config --quiet
+compose pull
+compose up --detach
+wait_for_onboarding
+python3 - "$dev_smoke_response" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as stream:
+    steps = json.load(stream)
+assert any(step['step'] == 'user' and not step['done'] for step in steps), steps
+print('Fresh onboarding is available; no bundled user account is active.')
+PY
+
+compose exec -T homeassistant python3 - <<'PY'
+import importlib.metadata
+import json
+from pathlib import Path
+base = Path('/config')
+assert importlib.metadata.version('homeassistant') == '2026.12.1'
+assert (base / '.mypyllant-development.json').is_file()
+assert (base / 'configuration.yaml').stat().st_mode & 0o777 == 0o600
+assert (base / 'custom_components/mypyllant/manifest.json').read_bytes() == Path('/opt/mypyllant-component/manifest.json').read_bytes()
+assert (base / 'home-assistant_v2.db').is_file()
+probe = base / '.development-restart-probe'
+probe.write_text('synthetic restart state')
+probe.chmod(0o600)
+print('Pinned HA version, private owned configuration and staged integration verified.')
+PY
+
+compose restart homeassistant
+wait_for_onboarding
+compose exec -T homeassistant python3 - <<'PY'
+from pathlib import Path
+assert Path('/config/.development-restart-probe').read_text() == 'synthetic restart state'
+assert Path('/config/home-assistant_v2.db').is_file()
+print('Development state survived restart.')
+PY

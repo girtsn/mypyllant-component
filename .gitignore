@@ -161,6 +161,7 @@ cython_debug/
 .idea/
 
 # Home Assistant configuration
+.dev/
 config/*
 !config/configuration.yaml
 .DS_Store
