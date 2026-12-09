@@ -15,3 +15,9 @@ Use [the current development guide](../../docs/development.md#isolated-developme
 for fresh onboarding and owned persistent state. Never unpack this archive into
 production or enable it as an automatic startup source. All old commits/tags
 remain intact; no history rewrite or runtime integration change is involved.
+
+
+`scripts/release` and `scripts/update-mypyllant` (under this directory's `scripts/`)
+retain the original helper text. They are non-executable references only; do not
+use their manual tagging or recursive replacement behavior. Active `scripts/`
+entry points explain the current safe workflow and do not call these copies.
