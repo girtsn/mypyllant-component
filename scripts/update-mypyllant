@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-set -e
-
-cd "$(dirname "$0")/.."
-VERSION=$(git --git-dir=../myPyllant/.git describe --abbrev=0 --tags)
-grep -rl "myPyllant==[0-9]" . --exclude-dir=.venv --exclude-dir=.git | xargs sed -i -E "s/myPyllant==[0-9]+.[0-9]+.[0-9]+b?[0-9]*/myPyllant==${VERSION/v/}/g"
+set -euo pipefail
+printf '%s\n' \
+  'This inherited broad search/replace helper is retired; no files were changed.' \
+  'For local library work, follow the editable uv flow in docs/docs/3-contributing.md.' \
+  'For a dependency release, update only pyproject.toml, uv.lock and manifest requirements, then validate the integration.' >&2
+exit 1

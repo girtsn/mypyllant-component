@@ -123,19 +123,11 @@ docker run -v $(pwd)/docs:/docs -ti mkdocs build
 
 ## Contributing to the underlying myPyllant library
 
-!!! warning
-
-    You need at least Python 3.13 and [uv installed](https://docs.astral.sh/uv/getting-started/installation/)
-
-Fork and clone the [myPyllant repository](https://github.com/signalkraft/myPyllant), then from within the directory run:
-
-```shell
-uv sync
-uv tool install pre-commit --with pre-commit-uv
-pre-commit install
-# Make your changes
-git commit -m ...  # Code formatting, analysis, and tests are run automatically before the commit
-```
+The [upstream library repository](https://github.com/signalkraft/myPyllant)
+owns its Python/tooling requirements and contribution process. Follow its current
+`pyproject.toml`, lockfile and contributor instructions rather than applying a
+second environment recipe from this fork. The optional editable-library flow
+above keeps local experiments separate from a dependency release.
 
 ### Supporting new Countries
 

@@ -103,3 +103,18 @@ under [docker/legacy](../docker/legacy/README.md), outside active startup mounts
 They document an inherited upstream fixture, not household deployment provenance
 or a current rollback source. Development auth/database files must remain local
 and untracked; contribute only synthetic minimized fixtures.
+
+
+### Historical helper entry points
+
+`scripts/precommit` now runs `uv run prek --all-files`. The old direct-tag
+`scripts/release` and broad search/replace `scripts/update-mypyllant` shortcuts
+are retired and fail with current-workflow instructions, making no mutations.
+Their original bytes remain under `docker/legacy/scripts/` for provenance.
+
+Use the Automated publication procedure above to release from a validated
+current-main commit through a fresh `release/vVERSION` branch. For a deliberate
+library dependency update, edit only `pyproject.toml`, regenerate `uv.lock` with
+uv, update the integration manifest's matching requirement, then validate and
+release normally. Do not recursively rewrite development configuration or use
+an unverified local tag as an automatic dependency source.

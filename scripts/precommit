@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 
-set -e
-
+set -euo pipefail
 cd "$(dirname "$0")/.."
-
-pre-commit run --all-files
+exec uv run prek --all-files "$@"
