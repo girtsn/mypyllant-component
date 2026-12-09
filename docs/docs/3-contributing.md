@@ -6,6 +6,12 @@ hide:
 
 # Contributing
 
+This maintained fork uses the current [development guide](../development.md)
+and repository AGENTS.md. Keep generated auth, tokens, databases and household
+exports local; share synthetic minimized fixtures and review diagnostic logs
+for private identifiers before posting them. No raw development config archive
+is needed for a bug report.
+
 ## Debugging
 
 When debugging or reporting issues, turn on debug logging by adding this to your `configuration.yaml`
@@ -51,22 +57,23 @@ Because the myVAILLANT API isn't documented, you can help the development of thi
     
     With docker, the results will be put into `test_data/`.
 
-You can then either create a PR with the created folder, or zip it
-and [attach it to an issue](https://github.com/signalkraft/myPyllant/issues/new/choose).
+Keep generated exports local for review. Convert any proposed contribution to
+a synthetic minimized fixture, verify it contains no account/device/household
+identifiers or tokens, and only then open an appropriate upstream library PR.
+Never upload a raw HA configuration, auth store or Recorder database.
 
 ## Contributing to the HA Component
 
 !!! warning
 
-    You need at least Python 3.13 and [uv installed](https://docs.astral.sh/uv/getting-started/installation/)
+    Use the interpreter in `.python-version` (Python 3.14.2) and [uv](https://docs.astral.sh/uv/getting-started/installation/)
 
-Fork and clone the [mypyllant-component repository](https://github.com/signalkraft/mypyllant-component), then from
+Fork and clone the [maintained mypyllant-component repository](https://github.com/girtsn/mypyllant-component), then from
 within the directory run:
 
 ```shell
-uv sync
-uv tool install pre-commit --with pre-commit-uv
-pre-commit install
+scripts/setup
+uv run pytest
 # Make your changes
 git commit -m ...  # Code formatting, analysis, and tests are run automatically before the commit
 ```
@@ -82,23 +89,25 @@ uv pip install -e ../myPyllant
 uv run --no-sync pytest
 ```
 
-### VSCode Dev Container
+### VSCode and Docker development
 
-There's also a VSCode dev container available in `.devcontainer.json`, provided
-by [github.com/ml1nk](https://github.com/ml1nk).
+Use the canonical [isolated development guide](../development.md#isolated-development-environment).
+VSCode uses the same uv setup and pinned interpreter. Docker uses a pinned HA
+image, loopback-only port 18123 and a separate named development volume.
 
-### Testing in Docker
+```sh
+docker compose up --detach
+```
 
-To test your changes, you can spin up a quick Docker environment:
+Open <http://127.0.0.1:18123> and complete fresh HA onboarding. No credentials
+or real cloud config are injected by an environment file, and the historical
+`test`/`test` archive is not loaded. Configure a real Vaillant account only
+through this development instance's UI when explicitly needed. For editable
+myPyllant library work, use the native uv flow above; Docker normally uses the
+integration's declared library requirement and needs no sibling checkout.
 
-1. Follow the [installation](#contributing-to-the-ha-component) steps above
-2. Copy `.env.sample` to `.env` and add your credentials in the new file
-3. Run `docker compose up`
-
-After HA started, open [http://localhost:8123](http://localhost:8123) in your browser and sign in with user `test` and
-password `test`.
-
-The integration should be configured and show entities on the default dashboard.
+`docker compose down` retains development state. See the canonical guide before
+an intentional development-volume reset; never reuse production volumes.
 
 ### Updating Documentation
 

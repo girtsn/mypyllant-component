@@ -1,20 +1,12 @@
 #!/usr/bin/env bash
 
-set -e
+set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Create config dir if not present
-if [[ ! -d "${PWD}/config" ]]; then
-    mkdir -p "${PWD}/config"
-    hass --config "${PWD}/config" --script ensure_config
-fi
-
-# Set the path to custom_components
-## This let's us have the structure we want <root>/custom_components/integration_blueprint
-## while at the same time have Home Assistant configuration inside <root>/config
-## without resulting to symlinks.
-export PYTHONPATH="${PYTHONPATH}:${PWD}/custom_components"
-
-# Start Home Assistant
-hass --config "${PWD}/config" --debug
+# Keep development auth and Recorder state in an ignored, owned directory.
+export MYPYLLANT_DEV_LISTEN_HOST=127.0.0.1
+uv run python docker/initialize.py \
+  --config-dir "${PWD}/.dev/homeassistant" \
+  --component-dir "${PWD}/custom_components/mypyllant"
+exec uv run hass --config "${PWD}/.dev/homeassistant"

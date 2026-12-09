@@ -73,11 +73,11 @@ device sensor.
 
 Old daily-reset energy and efficiency `sensor.*` entities are removed from the controllerless setup. Their duplicate historical statistics are **not deleted**. External hourly statistics are instead published directly from the regular energy API updates, with the same statistic IDs as the previous beta release. The selection in your Energy dashboard remains valid.
 
-Energy records start from the hourly periods available in the Vaillant cloud. For earlier history, use the separate Vaillant Probe export and review imports with Home Assistant's Import/Export Statistics utility. The cloud-reported gas primary energy is an **estimate**, not a physical gas meter.
+Energy records start from the hourly periods available in the Vaillant cloud. Earlier-history imports require a separately recovered and verified source export plus explicit review with Home Assistant's Import/Export Statistics utility. This repository does not bundle a historical importer or establish the availability of older probe tooling. The cloud-reported gas primary energy is an **estimate**, not a physical gas meter.
 
 ## Installation / upgrade
 
-Add `https://github.com/girtsn/mypyllant-component` as a custom HACS **Integration** repository. Install the current published beta release and restart Home Assistant. Do not install both this fork and upstream myVAILLANT: they use the same internal `mypyllant` domain.
+Add `https://github.com/girtsn/mypyllant-component` as a custom HACS **Integration** repository. Install the current published release and restart Home Assistant. Do not install both this fork and upstream myVAILLANT: they use the same internal `mypyllant` domain.
 
 Take a Home Assistant backup before upgrading. The `mypyllant` domain is deliberately kept unchanged to preserve integration configuration and the existing external statistic IDs.
 
@@ -95,6 +95,13 @@ Lowering intervals substantially can trigger Vaillant API quota limits.
 - Data depend on Vaillant cloud availability and may be delayed or corrected.
 - Controller-only values are omitted rather than presented as invented zeroes.
 - The existing configuration uses a Vaillant cloud account. This integration does **not** access the Tado OpenTherm bus or provide direct flow/tank temperature when not exposed by Vaillant.
+
+## Development
+
+Use the [isolated development guide](docs/development.md#isolated-development-environment)
+for Docker, native uv and VSCode setup. Development has a separate owned config,
+fresh onboarding and persistent local state. The old bundled auth/database
+fixture is an inactive historical reference only.
 
 ## Credits
 

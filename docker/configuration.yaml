@@ -1,0 +1,20 @@
+# Isolated development only. No account, config entry, HACS or imported history.
+homeassistant:
+  name: myPyllant development
+  latitude: 0
+  longitude: 0
+  elevation: 0
+  unit_system: metric
+  time_zone: UTC
+
+frontend:
+api:
+config:
+http:
+  server_host: !env_var MYPYLLANT_DEV_LISTEN_HOST 127.0.0.1
+  server_port: 18123
+history:
+recorder:
+  purge_keep_days: 2
+logger:
+  default: warning
