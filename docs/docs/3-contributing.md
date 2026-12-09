@@ -6,7 +6,7 @@ hide:
 
 # Contributing
 
-This maintained fork uses the current [development guide](../development.md)
+This maintained fork uses the current [development guide](https://github.com/girtsn/mypyllant-component/blob/main/docs/development.md)
 and repository AGENTS.md. Keep generated auth, tokens, databases and household
 exports local; share synthetic minimized fixtures and review diagnostic logs
 for private identifiers before posting them. No raw development config archive
@@ -91,7 +91,7 @@ uv run --no-sync pytest
 
 ### VSCode and Docker development
 
-Use the canonical [isolated development guide](../development.md#isolated-development-environment).
+Use the canonical [isolated development guide](https://github.com/girtsn/mypyllant-component/blob/main/docs/development.md#isolated-development-environment).
 VSCode uses the same uv setup and pinned interpreter. Docker uses a pinned HA
 image, loopback-only port 18123 and a separate named development volume.
 
