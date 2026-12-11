@@ -168,3 +168,37 @@ config/*
 
 # Visual Studio
 /.vs
+
+# Local and runtime material
+.env.*
+!.env.example
+!.env.sample
+*.env
+*.pem
+*.p12
+*.pfx
+*.key
+*.kdbx
+*.ovpn
+*.pcap
+*.pcapng
+*.har
+*.db
+*.db-*
+*.sqlite*
+*.dump
+.storage/
+secrets/
+secrets.yaml
+clients.json
+credentials.json
+config.local.json
+.private/
+backups/
+exports/
+imports/
+*.xlsx
+*.xls
+*.pdf
+*.csv
+*.zip
